@@ -1,0 +1,8 @@
+# Python environment and compiled files
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Local vector database
+chroma_db/
