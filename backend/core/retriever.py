@@ -6,17 +6,16 @@ from langchain_community.embeddings import FastEmbedEmbeddings
 
 class ClinicalRetriever:
     def __init__(self):
-        self._embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-base-en-v1.5")
+        self.embeddings = FastEmbedEmbeddings(model_name=settings.EMBEDDING_MODEL)
         self._vectorstore: Optional[Chroma] = None
         self._retriever = None
 
     def _ensure_initialized(self):
         if self._vectorstore is None:
             print("⏳ Initializing embedding model and ChromaDB...")
-            self._embeddings = HuggingFaceEmbeddings(model_name=settings.EMBEDDING_MODEL)
             self._vectorstore = Chroma(
                 persist_directory=settings.CHROMA_PERSIST_DIR,
-                embedding_function=self._embeddings
+                embedding_function=self.embeddings
             )
             # Use MMR (Maximal Marginal Relevance) for diversity across pages
             # fetch_k: candidate pool size; lambda_mult: balance (0.5 = 50% relevance, 50% diversity)
