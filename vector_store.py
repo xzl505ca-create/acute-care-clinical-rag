@@ -11,7 +11,7 @@ def build_vector_database():
         return
 
     print("Loading local embedding model...")
-    embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-base-en-v1.5")
+    embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
 
     print("Embedding chunks and building Chroma vector store...")
     vectorstore = Chroma.from_documents(
