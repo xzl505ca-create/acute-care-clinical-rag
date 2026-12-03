@@ -4,5 +4,8 @@ __pycache__/
 *.pyc
 .DS_Store
 
-# Local vector database
-chroma_db/
+# IDE settings
+.idea/
+
+# Environment variables and secrets
+.env
