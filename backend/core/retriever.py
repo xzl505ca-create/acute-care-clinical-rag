@@ -1,5 +1,4 @@
 from typing import List, Optional
-from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_chroma import Chroma
 from backend.config import settings
 from backend.schemas import SourceEvidence

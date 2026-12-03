@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Acute Care Clinical RAG Engine"
     VERSION: str = "1.0.0"
     TOP_K: int = 8
-    EMBEDDING_MODEL: str = "sentence-transformers/all-mpnet-base-v2"
+    EMBEDDING_MODEL: str = "BAAI/bge-base-en-v1.5"
     CHROMA_PERSIST_DIR: str = "./chroma_db"
 
     # LLM Provider Switch: "ollama", "groq", "openai", or "vllm"
