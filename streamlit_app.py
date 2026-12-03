@@ -1,97 +1,86 @@
-import streamlit as st
-import requests
 import json
+import os
+import requests
+import streamlit as st
 
-API_BASE_URL = "http://127.0.0.1:8000"
+API_BASE_URL = os.getenv("API_BASE_URL", "https://acute-care-clinical-rag.onrender.com")
+STREAM_ENDPOINT = f"{API_BASE_URL.rstrip('/')}/api/v1/query/stream"
 
-st.set_page_config(page_title="Acute Care Clinical RAG", layout="centered")
+st.set_page_config(page_title="Acute Care Clinical RAG", page_icon="🩺", layout="wide")
+st.title("🩺 Acute Care Clinical Practice Guideline Assistant")
+st.caption("Evidence-grounded clinical decision support powered by FastAPI, ChromaDB MMR & Groq")
 
-st.title("🏥 Acute Care Clinical Practice Guideline Assistant")
-st.caption("Backed by FastAPI & Server-Sent Events (SSE) Streaming")
+with st.sidebar:
+    st.subheader("System Status")
+    st.markdown(f"**Backend:** `{API_BASE_URL}`")
+    st.info("Note: Free-tier backend instances spin down after 15 minutes of inactivity. The first query after idle may take ~60 seconds to wake up.")
+    if st.button("Clear Conversation"):
+        st.session_state.messages = []
+        st.rerun()
 
-# 1. Check Backend Connectivity
-try:
-    health_resp = requests.get(f"{API_BASE_URL}/healthz", timeout=2)
-    backend_online = health_resp.status_code == 200
-except Exception:
-    backend_online = False
+if "messages" not in st.session_state:
+    st.session_state.messages = []
 
-if not backend_online:
-    st.error("⚠️ Backend API is offline. Make sure Uvicorn is running on port 8000.")
-    st.stop()
+def render_citations(citations: list):
+    if not citations:
+        return
+    with st.expander(f"📚 Retrieved Clinical Evidence ({len(citations)} chunks)", expanded=False):
+        for i, item in enumerate(citations, 1):
+            meta = item.get("metadata", {})
+            source = os.path.basename(item.get("source_file", "Unknown"))
+            page = meta.get("page_label", meta.get("page", "?"))
+            st.markdown(f"**[{i}] {source}** (Page {page})")
+            st.caption(item.get("page_content", "").strip())
 
-# 2. Preset Demo Questions (Frictionless testing)
-st.write("**Quick Demo Prompts:**")
-col1, col2 = st.columns(2)
-preset_query = None
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+        if msg.get("citations"):
+            render_citations(msg["citations"])
 
-if col1.button("🦵 TKA Weight-Bearing Precautions"):
-    preset_query = "What are the weight-bearing precautions for total knee arthroplasty?"
-if col2.button("🫀 Sternal Precautions (Open Heart)"):
-    preset_query = "What are the sternal precautions following open heart surgery?"
+if prompt := st.chat_input("Ask an acute care PT protocol question (e.g., posterior THA precautions)..."):
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
 
-user_query = st.text_input(
-    "Enter a clinical protocol question:",
-    value=preset_query if preset_query else "",
-    placeholder="e.g., What are the mobilization guidelines after stroke?"
-)
+    with st.chat_message("assistant"):
+        citations_holder = []
 
-if st.button("Submit Query", type="primary") or preset_query:
-    if not user_query.strip():
-        st.warning("Please enter a valid query.")
-        st.stop()
-
-    st.subheader("💡 Grounded Clinical Answer")
-    answer_placeholder = st.empty()
-    citations_placeholder = st.empty()
-    accumulated_text = ""
-    citations = []
-
-    # Stream the response via POST /api/v1/query/stream
-    try:
-        with requests.post(
-            f"{API_BASE_URL}/api/v1/query/stream",
-            json={"query": user_query},
-            stream=True,
-            headers={"Content-Type": "application/json"}
-        ) as response:
-            if response.status_code != 200:
-                st.error(f"API Error ({response.status_code}): {response.text}")
-                st.stop()
-
+        def sse_token_generator():
             current_event = None
-            for line in response.iter_lines(decode_unicode=True):
-                if not line:
-                    continue
-                if line.startswith("event:"):
-                    current_event = line.replace("event:", "").strip()
-                elif line.startswith("data:"):
-                    raw_data = line.replace("data:", "").strip()
-                    try:
-                        payload = json.loads(raw_data)
-                    except json.JSONDecodeError:
+            with requests.post(
+                STREAM_ENDPOINT,
+                json={"query": prompt},
+                stream=True,
+                timeout=120,
+            ) as resp:
+                resp.raise_for_status()
+                for raw_line in resp.iter_lines(decode_unicode=True):
+                    if not raw_line:
                         continue
+                    if raw_line.startswith("event:"):
+                        current_event = raw_line.split(":", 1)[1].strip()
+                    elif raw_line.startswith("data:"):
+                        payload = json.loads(raw_line.split(":", 1)[1].strip())
+                        if current_event == "metadata":
+                            citations_holder.extend(payload.get("citations", []))
+                        elif current_event == "token":
+                            token = payload.get("token", "")
+                            if token:
+                                yield token
+                        elif current_event == "done":
+                            break
 
-                    if current_event == "metadata":
-                        citations = payload.get("citations", [])
-                    elif current_event == "token":
-                        accumulated_text += payload.get("token", "")
-                        answer_placeholder.markdown(accumulated_text + "▌")
-                    elif current_event == "done":
-                        break
-
-            # Remove typing cursor when stream finishes
-            answer_placeholder.markdown(accumulated_text)
-
-        # Render Evidence Sources in Collapsible Expanders
-        if citations:
-            st.divider()
-            st.subheader("📋 Supporting Clinical Evidence")
-            for idx, cite in enumerate(citations, 1):
-                src = cite.get("source_file", "Unknown")
-                page = cite.get("metadata", {}).get("page_label", cite.get("metadata", {}).get("page", "?"))
-                with st.expander(f"Citation {idx}: {src} (Page {page})"):
-                    st.write(cite.get("page_content", ""))
-
-    except Exception as e:
-        st.error(f"Failed to communicate with streaming endpoint: {e}")
+        try:
+            with st.spinner("Retrieving guidelines & connecting to backend..."):
+                full_response = st.write_stream(sse_token_generator())
+            render_citations(citations_holder)
+            st.session_state.messages.append(
+                {
+                    "role": "assistant",
+                    "content": full_response,
+                    "citations": citations_holder,
+                }
+            )
+        except requests.exceptions.RequestException as exc:
+            st.error(f"Backend request failed: {exc}")

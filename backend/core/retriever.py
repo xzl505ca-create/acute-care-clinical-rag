@@ -3,10 +3,11 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_chroma import Chroma
 from backend.config import settings
 from backend.schemas import SourceEvidence
+from langchain_community.embeddings import FastEmbedEmbeddings
 
 class ClinicalRetriever:
     def __init__(self):
-        self._embeddings: Optional[HuggingFaceEmbeddings] = None
+        self._embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-base-en-v1.5")
         self._vectorstore: Optional[Chroma] = None
         self._retriever = None
 
