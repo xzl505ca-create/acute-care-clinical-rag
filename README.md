@@ -1,25 +1,29 @@
-# 🏥 Acute Care Clinical Practice Guideline Assistant
+# 🩺 Acute Care Clinical Practice Guideline RAG Assistant (`clinical-rag-engine`)
 
-An AI-powered Retrieval-Augmented Generation (RAG) web application designed to provide acute care physical therapists and clinicians with instant, evidence-based answers extracted directly from complex post-operative and critical care protocols (Total Knee Arthroplasty, Total Hip Arthroplasty, Open-Heart/CABG, and Stroke rehabilitation).
+An evidence-grounded Retrieval-Augmented Generation (RAG) system built to assist acute care physical therapists with rapid verification of post-operative surgical precautions (e.g., posterior total hip arthroplasty protocols, weight-bearing orders, and mobility milestones) directly from institutional PDF guidelines.
 
----
-
-## 🚀 Key Features
-
-*   **Domain-Specific RAG Pipeline:** Ingests unstructured clinical PDF guidelines and breaks them down into context-aware semantic chunks.
-*   **Local Vector Database:** Utilizes **ChromaDB** for fast, local similarity search without relying on external cloud vector storage.
-*   **Open-Source Embeddings:** Powered by HuggingFace (`sentence-transformers/all-mpnet-base-v2`) to run offline and free of cost.
-*   **Interactive Web UI:** Built with **Streamlit** to give clinicians a clean, reactive chat interface with source document citations.
+* **Live Frontend UI:** [https://acute-care-clinical-rag.streamlit.app](https://acute-care-clinical-rag.streamlit.app) *(update if you chose a custom subdomain)*
+* **Live Backend API:** [https://acute-care-clinical-rag.onrender.com](https://acute-care-clinical-rag.onrender.com)
+* **Interactive API Docs (Swagger):** [https://acute-care-clinical-rag.onrender.com/docs](https://acute-care-clinical-rag.onrender.com/docs)
 
 ---
 
-## 🏗️ System Architecture & Data Flow
+## 🏗️ System Architecture
+
+The system uses a decoupled two-tier cloud architecture separating the stateless presentation layer from the stateful vector-search and inference backend:
 
 ```text
-[Clinical PDF Protocols] 
-       ↓ (LangChain PyPDFLoader)
-[Text Chunking (RecursiveCharacterTextSplitter)]
-       ↓ (HuggingFace Embeddings Model)
-[ChromaDB Vector Store (Persistent Local Storage)]
-       ↓ (Semantic Similarity Search)
-[Streamlit Interactive UI (Query & Source Verification)]
+┌───────────────────────────────────────────────────────────────────┐
+│  Frontend Client (Streamlit Community Cloud)                      │
+│  • Stateless UI (streamlit_app.py)                                │
+│  • Streams real-time SSE tokens & renders verifiable PDF citations │
+└─────────────────────────────────┬─────────────────────────────────┘
+                                  │ HTTPS POST /api/v1/query/stream
+                                  ▼
+┌───────────────────────────────────────────────────────────────────┐
+│  Backend Service (Dockerized FastAPI on Render)                   │
+│  • Async Uvicorn + Pydantic validation + lazy store initialization│
+│  • Embeddings: ONNX FastEmbed (BAAI/bge-small-en-v1.5, 384-dim)   │
+│  • Vector DB: ChromaDB (HNSW index) + MMR diversity search (k=8)  │
+│  • LLM Inference: Provider-agnostic (Groq cloud / vLLM / Ollama)  │
+└───────────────────────────────────────────────────────────────────┘
