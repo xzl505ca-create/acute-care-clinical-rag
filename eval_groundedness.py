@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from backend.config import settings
 from backend.core.retriever import ClinicalRetriever
+import time
 
 load_dotenv()
 
@@ -76,6 +77,7 @@ def run_groundedness_eval() -> Dict:
         judge_msg = llm.invoke(JUDGE_PROMPT.format(context=context_block, answer=answer_text))
         raw_json = judge_msg.content.strip().removeprefix("```json").removesuffix("```").strip()
         verdict = json.loads(raw_json)
+        time.sleep(3)
 
         total_claims_all += verdict["total_claims"]
         supported_claims_all += verdict["supported_claims"]
